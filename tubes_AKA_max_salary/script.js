@@ -145,7 +145,15 @@ function parseCSV(text) {
 const insertionSort = new InsertionSort();
 const mergeSort = new MergeSort();
 const sorter = new SortContext(insertionSort);
-let chartData = { n: [], iteratifTime: [], rekursifTime: [], iteratifComp: [], rekursifComp: [] };
+
+// State global chart
+let chartData = {
+    n: [],
+    iteratifTime: [],
+    rekursifTime: [],
+    iteratifComp: [],
+    rekursifComp: []
+};
 
 function formatTime(ms) {
     if (ms < 0.001 && ms > 0) {
@@ -209,6 +217,7 @@ document.getElementById('btnRunBatch').addEventListener('click', () => {
         return;
     }
 
+    // Reset state
     chartData = { n: [], iteratifTime: [], rekursifTime: [], iteratifComp: [], rekursifComp: [] };
     document.getElementById('tableBody').innerHTML = '';
 
@@ -222,7 +231,6 @@ document.getElementById('btnRunBatch').addEventListener('click', () => {
     setTimeout(() => {
         let totalIteratifTime = 0;
         let totalRekursifTime = 0;
-
         const sourceForAll = csvData.length > 0 ? csvData : null;
 
         sizes.forEach(n => {
@@ -234,6 +242,7 @@ document.getElementById('btnRunBatch').addEventListener('click', () => {
             const resRekursif = benchmarkAlgorithm(mergeSort, dataset);
             totalRekursifTime += resRekursif.avgTime;
 
+            // PUSH DATA KE STATE GLOBAL
             chartData.n.push(n);
             chartData.iteratifTime.push(resIteratif.avgTime);
             chartData.rekursifTime.push(resRekursif.avgTime);
@@ -267,6 +276,7 @@ document.getElementById('btnRunBatch').addEventListener('click', () => {
             banner.innerHTML = `<strong>Rekursif (Merge Sort)</strong> lebih cepat <strong>${formatTime(diff)}</strong> dibandingkan Iteratif (Insertion Sort) pada skenario ini.`;
         }
 
+        // RENDER DUA GRAFIK
         renderChart('chartCanvas', chartData.iteratifTime, chartData.rekursifTime, 'EXECUTION TIME (MS)', 'ms');
         renderChart('compChartCanvas', chartData.iteratifComp, chartData.rekursifComp, 'COMPARISONS', 'comparisons');
 
@@ -276,7 +286,7 @@ document.getElementById('btnRunBatch').addEventListener('click', () => {
 });
 
 // ==========================================
-// 4. CANVAS CHART (DENGAN ROKET DI UJUNG)
+// 4. CANVAS CHART
 // ==========================================
 function renderChart(canvasId, dataIteratif, dataRekursif, yLabel, unit) {
     const canvas = document.getElementById(canvasId);
@@ -290,19 +300,20 @@ function renderChart(canvasId, dataIteratif, dataRekursif, yLabel, unit) {
 
     const w = rect.width;
     const h = rect.height;
-    const padding = { top: 40, right: 60, bottom: 50, left: 70 };
+    const padding = { top: 40, right: 80, bottom: 50, left: 70 };
     const graphWidth = w - padding.left - padding.right;
     const graphHeight = h - padding.top - padding.bottom;
 
     ctx.clearRect(0, 0, w, h);
 
-    const maxVal = Math.max(...dataIteratif, ...dataRekursif) * 1.3;
+    const maxVal = Math.max(...dataIteratif, ...dataRekursif) * 1.3 || 1;
 
     ctx.strokeStyle = '#222222';
     ctx.lineWidth = 1;
     ctx.font = '11px Inter';
     ctx.fillStyle = '#888888';
 
+    // Sumbu Y
     const ySteps = 5;
     for (let i = 0; i <= ySteps; i++) {
         let yVal = (maxVal / ySteps) * i;
@@ -313,9 +324,16 @@ function renderChart(canvasId, dataIteratif, dataRekursif, yLabel, unit) {
     }
 
     const xSteps = chartData.n.length;
+
+    // Fungsi posisi X aman untuk 1 titik
+    function getX(i) {
+        if (xSteps === 1) return padding.left + graphWidth / 2;
+        return padding.left + (i / (xSteps - 1)) * graphWidth;
+    }
+
     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
     chartData.n.forEach((n, i) => {
-        let xPos = padding.left + (i / (xSteps - 1)) * graphWidth;
+        let xPos = getX(i);
         ctx.beginPath(); ctx.moveTo(xPos, padding.top); ctx.lineTo(xPos, padding.top + graphHeight); ctx.stroke();
         ctx.fillText(n.toString(), xPos, padding.top + graphHeight + 15);
     });
@@ -335,29 +353,42 @@ function renderChart(canvasId, dataIteratif, dataRekursif, yLabel, unit) {
         let lastX = 0, lastY = 0, prevX = 0, prevY = 0;
 
         data.forEach((val, i) => {
-            let xPos = padding.left + (i / (xSteps - 1)) * graphWidth;
+            let xPos = getX(i);
             let yPos = padding.top + graphHeight - (val / maxVal) * graphHeight;
 
             if (i === 0) ctx.moveTo(xPos, yPos);
             else ctx.lineTo(xPos, yPos);
 
-            if (i > 0) { prevX = padding.left + ((i-1) / (xSteps - 1)) * graphWidth; prevY = padding.top + graphHeight - (data[i-1] / maxVal) * graphHeight; }
+            if (i > 0) {
+                prevX = getX(i - 1);
+                prevY = padding.top + graphHeight - (data[i - 1] / maxVal) * graphHeight;
+            }
             lastX = xPos; lastY = yPos;
         });
         ctx.stroke();
 
+        // Titik data
         data.forEach((val, i) => {
-            let xPos = padding.left + (i / (xSteps - 1)) * graphWidth;
+            let xPos = getX(i);
             let yPos = padding.top + graphHeight - (val / maxVal) * graphHeight;
             ctx.beginPath(); ctx.fillStyle = color; ctx.arc(xPos, yPos, 3, 0, Math.PI * 2); ctx.fill();
         });
 
-        let angle = Math.atan2(lastY - prevY, lastX - prevX);
+        // Arah roket
+        let angle = 0;
+        if (data.length > 1) {
+            angle = Math.atan2(lastY - prevY, lastX - prevX);
+        }
+
+        // Pastikan roket tidak keluar canvas
+        let rocketX = Math.min(lastX + 15, w - 10);
+        let rocketY = Math.max(lastY - 5, 10);
 
         ctx.save();
-        ctx.translate(lastX + 15, lastY - 5);
+        ctx.translate(rocketX, rocketY);
         ctx.rotate(angle + Math.PI / 2);
 
+        // Body roket
         ctx.fillStyle = color;
         ctx.beginPath();
         ctx.moveTo(0, -12);
@@ -366,11 +397,13 @@ function renderChart(canvasId, dataIteratif, dataRekursif, yLabel, unit) {
         ctx.closePath();
         ctx.fill();
 
+        // Sayap
         ctx.beginPath();
         ctx.moveTo(-5, 2); ctx.lineTo(-10, 10); ctx.lineTo(-5, 8); ctx.fill();
         ctx.beginPath();
         ctx.moveTo(5, 2); ctx.lineTo(10, 10); ctx.lineTo(5, 8); ctx.fill();
 
+        // Api
         ctx.fillStyle = '#ffcc00';
         ctx.beginPath();
         ctx.moveTo(-3, 5); ctx.lineTo(0, 14); ctx.lineTo(3, 5); ctx.closePath();
